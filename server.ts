@@ -9,13 +9,15 @@ import {
 	defineFacet,
 	deny,
 	type FollowObserver,
+	type JsonValue,
 	type PiRoamPrincipal,
 	type Self,
 } from "@earendil-works/pi-roam/v1";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { admitOwner } from "@earendil-works/pi-roam/v1/server";
+import { admitOwner, OneThing } from "@earendil-works/pi-roam/v1/server";
 import { CallStore, serveCalls } from "./call-store.ts";
-import { type Now, Overview, type Periods, SessionSavings } from "./contract.ts";
+import { type Now, Overview, RepositorySavings, type RepositoryState, SessionSavings } from "./contract.ts";
 import { CallFeed } from "./feed.ts";
 import { serveFolderLinks } from "./folder-link.ts";
 import { FoldersStore, serveFolders } from "./folders.ts";
@@ -53,22 +55,51 @@ export default defineFacet((host) => {
 		},
 		{ admit: admitOwner },
 	);
+	/** What `read` answers of the watcher, told anew when the savings or the repositories changed. */
+	const followed = <T extends JsonValue>(
+		self: Pick<Self, "get" | "follow">,
+		read: () => T,
+		ready?: () => Promise<void>,
+	) => {
+		const kept = keptBy(self);
+		return self.follow(async (observer: FollowObserver<T>, ctx) => {
+			await ready?.();
+			// The daemon's other news change nothing here.
+			const seen = () => [watcher.now.savings, watcher.now.state, watcher.repos] as const;
+			let last = seen();
+			const detach = watcher.watch(() => {
+				const next = seen();
+				if (next.every((each, at) => each === last[at])) return;
+				last = next;
+				const value = read();
+				observer.advance({ kind: "value", value, ops: [["r", value]], retired: false }, ctx);
+			}, kept);
+			return { value: read(), detach };
+		});
+	};
 	host.serve(
 		SessionSavings,
-		({ session }, _principal, _admitted, self) => {
-			const kept = keptBy(self);
+		({ session }, _principal, _admitted, self) => ({
+			periods: followed(self, () => watcher.periodsOf(session)),
+		}),
+		{ admit: admitOwner },
+	);
+	host.serve(
+		RepositorySavings,
+		({ machine, folder }, _principal, _admitted, self) => {
+			const device = self.get(OneThing, { kind: ThisDevice.name });
+			const here = () => device.thing.value === machine;
+			const ready = async () => {
+				if (here()) await watcher.learn(folder);
+			};
 			return {
-				periods: self.follow(async (observer: FollowObserver<Periods | null>, ctx) => {
-					let { savings } = watcher.now;
-					const detach = watcher.watch((now) => {
-						// The daemon's news change nothing here.
-						if (now.savings === savings) return;
-						savings = now.savings;
-						const value = watcher.periodsOf(session);
-						observer.advance({ kind: "value", value, ops: [["r", value]], retired: false }, ctx);
-					}, kept);
-					return { value: watcher.periodsOf(session), detach };
-				}),
+				repository: followed<RepositoryState>(
+					self,
+					() => (here() ? watcher.repositoryAt(folder) : { kind: "none" }),
+					ready,
+				),
+				periods: followed(self, () => (here() ? watcher.repositoryPeriods(folder) : null), ready),
+				today: followed(self, () => (here() ? watcher.repositoryToday(folder) : null), ready),
 			};
 		},
 		{ admit: admitOwner },

@@ -94,16 +94,27 @@ export function demoGortex(home: string, now: number): readonly DemoAgent[] {
 	mkdirSync(join(home, ".local", "bin"), { recursive: true });
 	const db = new DatabaseSync(join(home, ".gortex", "sidecar.sqlite"));
 	db.exec(`create table savings_events (id integer primary key autoincrement, ts integer not null, session_id text not null,
-		tool text not null, returned integer not null, saved integer not null)`);
-	const add = db.prepare("insert into savings_events (ts, session_id, tool, returned, saved) values (?, ?, ?, ?, ?)");
+		repo text not null, tool text not null, returned integer not null, saved integer not null)`);
+	const add = db.prepare(
+		"insert into savings_events (ts, session_id, repo, tool, returned, saved) values (?, ?, ?, ?, ?, ?)",
+	);
 	const agents = AGENTS.map((agent, at) => {
 		const step = ((agent.from - agent.to) * MINUTE) / agent.calls;
 		const ledgerCalls = Array.from({ length: agent.calls }, (_, call) => {
 			const time = Math.round(now - agent.from * MINUTE + call * step) + at;
 			const [tool, sent, saved] = TOOLS[(call * 5 + at) % TOOLS.length]!;
+			// The search's work is half in another repository; of some calls Gortex keeps none.
+			const repo = agent.session === "Search" && call % 2 === 1 ? "search" : agent.name === "docs" ? "" : "shop";
 			// Busier and quieter, the same at every run.
 			const much = 1 + ((call * 7 + at * 3) % 11) / 4;
-			add.run(BigInt(time) * 1_000_000n, `demo-${at}`, tool, Math.round(sent * much), Math.round(saved * much));
+			add.run(
+				BigInt(time) * 1_000_000n,
+				`demo-${at}`,
+				repo,
+				tool,
+				Math.round(sent * much),
+				Math.round(saved * much),
+			);
 			return { entry: call + 1, from: time, to: time, ...agent.model };
 		});
 		return { ...agent, path: join(home, "code", agent.folder), ledgerCalls };
@@ -140,7 +151,9 @@ export function demoGortex(home: string, now: number): readonly DemoAgent[] {
 		program,
 		`#!/bin/sh
 case "$1" in
-daemon) cat "${home}/status.json" ;;
+daemon)
+	if [ -f "${tracked}" ]; then sed "s#/code/shop#$(cat "${tracked}")#" "${home}/status.json"
+	else cat "${home}/status.json"; fi ;;
 repos)
 	if [ -f "${tracked}" ]; then printf '[${JSON.stringify(base)},{"path":"%s"}]' "$(cat "${tracked}")"
 	else printf '[${JSON.stringify(base)}]'; fi ;;

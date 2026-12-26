@@ -25,6 +25,7 @@ import {
 	Overview,
 	type Period,
 	type PeriodName,
+	RepositorySavings,
 	type Savings,
 	SessionSavings,
 	type Sums,
@@ -33,6 +34,7 @@ import { amount, gigabytes, nameOf, percent, tokens, type Unit } from "./format.
 import styles from "./gortex.module.css";
 import { GuardSwitch } from "./guard-contract.ts";
 import { messages } from "./messages.ts";
+import { shownScope, useRepository } from "./use-repository.ts";
 
 const NOW = ["now"] as const;
 const ON = ["on"] as const;
@@ -42,6 +44,11 @@ const UNITS = ["tokens", "money"] as const satisfies readonly Unit[];
 /** The rows a list shows before its "more". */
 const FIRST = 10;
 const ACTIVE_MS = 10 * 60_000;
+const NOTHING = {
+	session: "nothingHere",
+	repository: "nothingInRepository",
+	all: "nothingYet",
+} as const satisfies Record<Scope, string>;
 
 const whole = (count: number) => count.toLocaleString("en-US");
 
@@ -75,10 +82,16 @@ function Shown({
 	const [name, setName] = usePeriod();
 	const [unit, setUnit] = useUnit();
 	const [sidebar, setSidebar] = useSidebar();
-	const [scope, setScope] = usePaneScope();
+	const [chosen, setScope] = usePaneScope();
+	const { at, repository, hint } = useRepository(session, conversation);
+	const scope = shownScope(chosen, repository);
 	const own = useHeld(SessionSavings, scope === "session" ? { session } : undefined, PERIODS_READ);
+	const shared = useHeld(RepositorySavings, scope === "repository" ? at : undefined, PERIODS_READ);
 	const { daemon, savings } = now;
-	const periods = scope === "all" ? savings : own.kind === "ready" ? own.held.data.periods : undefined;
+	const part = scope === "repository" ? shared : own;
+	// Until the repository is known there is nothing to tell of it.
+	const looking = scope === "repository" && repository.kind === "looking";
+	const periods = scope === "all" ? savings : part.kind === "ready" && !looking ? part.held.data.periods : undefined;
 	const period = periods?.[name];
 	const show: Show = (sums) => amount(sums, unit, t("noPrice"));
 	return (
@@ -113,6 +126,14 @@ function Shown({
 					<SegmentedControl.Item data-gortex-scope="session" value="session">
 						{t("inThisSession")}
 					</SegmentedControl.Item>
+					<SegmentedControl.Item
+						data-gortex-scope="repository"
+						disabled={repository.kind !== "found"}
+						title={hint}
+						value="repository"
+					>
+						{t("inRepository")}
+					</SegmentedControl.Item>
 					<SegmentedControl.Item data-gortex-scope="all" value="all">
 						{t("inAll")}
 					</SegmentedControl.Item>
@@ -133,19 +154,14 @@ function Shown({
 				</SegmentedControl.Root>
 			</div>
 			{period === undefined ? (
-				own.kind === "failed" ? (
-					<ErrorLine text={own.error} />
+				part.kind === "failed" ? (
+					<ErrorLine text={part.error} />
 				) : (
 					<Text className={styles.note}>{t(periods === undefined ? "loading" : "noLedger")}</Text>
 				)
 			) : (
 				<>
-					<Total
-						none={t(scope === "all" ? "nothingYet" : "nothingHere")}
-						period={period}
-						show={show}
-						unit={unit}
-					/>
+					<Total none={t(NOTHING[scope])} period={period} show={show} unit={unit} />
 					{savings === null || scope === "session" ? null : (
 						<Here savings={savings} session={session} show={show} />
 					)}
@@ -344,7 +360,7 @@ function Agents({
 					<Lane
 						active={period.to - each.last < ACTIVE_MS}
 						here={session}
-						marked={scope === "all" && each.who?.session === session}
+						marked={scope !== "session" && each.who?.session === session}
 						key={each.id}
 						most={most}
 						show={show}

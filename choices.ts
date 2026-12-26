@@ -25,9 +25,9 @@ const SidebarSlot = gortexWeb.pageSlot<Sidebar>("sidebar", {
 
 export const useSidebar = () => usePageSlot(SidebarSlot, EVERYWHERE);
 
-/** Whose savings show: of the session on the page, or of all. */
-export type Scope = "session" | "all";
-const scope = oneOf("session", "all");
+/** Whose savings show: of the session on the page, of the repository it works in, or of all. */
+export type Scope = "session" | "repository" | "all";
+const scope = oneOf("session", "repository", "all");
 const PaneScopeSlot = gortexWeb.pageSlot<Scope>("pane-scope", {
 	initial: "all",
 	stored: { version: 1, schema: scope },

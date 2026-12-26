@@ -33,16 +33,18 @@ It needs:
 ## Where it shows
 
 - **The pane:** in a session, open the **+** menu beside Chat and pick **Gortex**, or run **Show Gortex** from the command menu.
-- **The sidebar:** a small block at its bottom shows today's savings, tokens sent and rate, for the session on the page or for all. A
-  press on the figures shows more, a press on the title folds it. **Hide Gortex from the sidebar**, in the command menu or at the end of the
-  pane, puts it away.
+- **The sidebar:** a small block at its bottom shows today's savings, tokens sent and rate, for the session on the page, its
+  repository or all. A press on the figures shows more, a press on the title folds it. **Hide Gortex from the sidebar**, in the
+  command menu or at the end of the pane, puts it away.
 - **Under the composer:** one line says what Gortex saved in the session today. A press opens the pane.
 
 <img src="docs/sidebar.png" width="670" alt="The block at the bottom of the sidebar, and the figures of the session in full beside it">
 
 ## What it shows
 
-- **This session | All:** the session the pane is in with its subagents, or every session.
+- **This session | Repository | All:** the session the pane is in with its subagents, every session in the same repository, or every session.
+  The repository is that of the session's folder; its worktrees count as one with it, and which Pi project a session is in doesn't
+  matter. **Repository** can be chosen once Gortex indexes the folder.
 - **Tokens | Money** switches every savings figure. Money counts each call at the price of the model that made it, for uncached input, as Pi
   counted it on that reply. Calls of an unknown model are left out of it, and the pane says how many.
 - **Agents**, sessions and subagents, by name, the last used first. A press opens the conversation; hovering shows how it was asked to
@@ -53,17 +55,17 @@ It needs:
 **Saved is an estimate, Gortex's own:** the size of the files an answer stood in for, minus what it returned. With prompt caching or a
 subscription the bill drops by less than the money shown. How often agents read files without Gortex isn't counted.
 
-## Connected and disconnected
+## Indexed and not indexed
 
 Gortex answers only in folders it indexes. The chain link at the top of the pane says whether the session's folder is one, and changes it:
 
-- **Connect** has Gortex index the folder's repository (`gortex track`). A linked worktree is served through its main checkout, so that is
+- **Index this folder** has Gortex index the folder's repository (`gortex track`). A linked worktree is served through its main checkout, so that is
   what gets indexed. An agent that was at work before may need to be told that Gortex answers now.
-- **Disconnect** drops that index (`gortex untrack`), after asking: every session in the repository and its worktrees loses it.
+- **Stop indexing** drops that index (`gortex untrack`), after asking: every session in the repository and its worktrees loses it.
 
 ## Gortex first
 
-In a connected folder, agents have to use Gortex before they read files otherwise. They are told so in their prompt, and a `read`, or a `cat`,
+In an indexed folder, agents have to use Gortex before they read files otherwise. They are told so in their prompt, and a `read`, or a `cat`,
 `sed -n`, `grep`, `rg` or the like in `bash`, of a file Gortex indexes is refused with the call of Gortex to make instead. That holds for
 subagents and for calls from scripts.
 
@@ -86,6 +88,9 @@ The ledger knows the time of each call, but neither its agent nor its model. So 
 tells the server when a tool call that reached Gortex ran, and on which model; the two are joined by time. Where agents called at the
 same moment, the connection's other calls decide, else the call stays unknown. An agent that no transcript tells of is named by its
 folder.
+
+The ledger names the repository of nearly every call, which is what **Repository** counts. A call without one counts for that
+of its connection's folder, or for the only one that connection's other calls name.
 
 A session tells of its past once its worker runs. If older calls show as **Unknown model**, open their session.
 
@@ -120,12 +125,13 @@ To run your checkout, `pi-roam plugin install <its folder>`, and **Apply** on th
 | --- | --- |
 | `contract.ts`, `feed.ts` | what the page gets, and what the sessions' workers tell |
 | `server.ts`, `watcher.ts` | one watcher for every page: when to look |
+| `use-repository.ts` | the repository of the session on the page |
 | `ledger.ts`, `gortex.ts` | reading Gortex's ledger, its daemon and its repositories |
 | `worker.ts`, `calls.ts` | finding Gortex calls in transcripts, and whose a ledger entry is |
 | `summary.ts` | the sums by period, agent, model and tool, with no I/O |
 | `shell.ts`, `guard.ts` | what a command reads, and whether it goes through |
 | `guard-worker.ts`, `guard-server.ts`, `guard-contract.ts` | the gate at the agents, what Gortex indexes, and the switch |
-| `folder.ts`, `folder-link.ts` | connecting a folder and letting it go |
+| `folder.ts`, `folder-link.ts` | having a folder indexed and letting it go |
 | `call-store.ts`, `folders.ts` | what is kept |
 | `web.tsx`, `overview-pane.tsx`, `connect-view.tsx` | the pane |
 | `sidebar-block.tsx`, `rail-slot.ts`, `session-chip.tsx` | the sidebar's block, its place, and the line under the composer |

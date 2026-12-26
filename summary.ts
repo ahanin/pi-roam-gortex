@@ -77,6 +77,41 @@ export function periodsOf(uses: readonly Owned[], now: number, known: Known): Pe
 export const ofSession = (uses: readonly Owned[], session: string): readonly Owned[] =>
 	uses.filter((use) => use.call?.session === session);
 
+/**
+ * The calls about repository `name`; `homes`: the repository of a connection, for its calls whose own Gortex didn't keep.
+ */
+export const ofRepo = (uses: readonly Owned[], name: string, homes: ReadonlyMap<string, string>): readonly Owned[] =>
+	uses.filter((use) => (use.repo || homes.get(use.connection)) === name);
+
+/** The repository each connection's calls name, where they name only one. */
+export function onlyRepos(uses: readonly Use[]): Map<string, string> {
+	const named = new Map<string, Set<string>>();
+	for (const { connection, repo } of uses) if (repo !== "") at(named, connection, () => new Set<string>()).add(repo);
+	return new Map(
+		[...named].flatMap(([connection, [repo, ...more]]) => (more.length > 0 ? [] : [[connection, repo!]])),
+	);
+}
+
+/**
+ * The repository Gortex indexes, of `repos` (names by path), that `folder` belongs to: the one at `root`, its main checkout,
+ * else the nearest around it.
+ */
+export function repoAt(
+	folder: string,
+	root: string,
+	repos: ReadonlyMap<string, string>,
+): { readonly root: string; readonly name: string } | undefined {
+	const around = [...repos.keys()].filter((path) => folder === path || folder.startsWith(`${path}/`));
+	const path = repos.has(root) ? root : around.sort((a, b) => b.length - a.length)[0];
+	return path === undefined ? undefined : { root: path, name: repos.get(path)! };
+}
+
+export const todayOf = (uses: readonly Owned[], now: number): TodayUse =>
+	todayUse(
+		uses.filter((use) => use.time >= midnightOf(now)),
+		now,
+	);
+
 export function summarize(uses: readonly Owned[], now: number, known: Known): Savings {
 	const today = uses.filter((use) => use.time >= midnightOf(now));
 	const sessions = new Map<string, Owned[]>();

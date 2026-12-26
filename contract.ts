@@ -186,6 +186,29 @@ export const SessionSavings = gortexPlugin.remote("session-savings", {
 });
 
 /**
+ * The repository a folder belongs to: not known yet, `none` that Gortex indexes, or the one at `root`, by Gortex's name for it.
+ */
+export const RepositoryState = union([
+	obj({ kind: lit("looking") }),
+	obj({ kind: lit("none") }),
+	obj({ kind: lit("found"), name: str({ max: 500 }), root: Folder }),
+]);
+export type RepositoryState = Static<typeof RepositoryState>;
+
+/**
+ * The savings in the repository of a folder, a worktree's being its main checkout's, whichever session made the calls; live, for an
+ * owner. `periods` and `today` are `null` where there is no such repository or no ledger.
+ */
+export const RepositorySavings = gortexPlugin.remote("repository-savings", {
+	version: 1,
+	params: { machine: MachineId, folder: FolderPath },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { repository: RepositoryState, periods: union([Periods, nul()]), today: union([TodayUse, nul()]) },
+	methods: {},
+});
+
+/**
  * How Gortex stands to a folder: `connected`: it answers there, from the repository at `root`, which is tracked by itself (`own`) and
  * so can be let go; `apart`: it doesn't, and would by tracking `root`; `gone`: there is no such folder; `elsewhere`: the
  * folder is on another machine; `unavailable`: Gortex isn't there or doesn't answer, and `why`.

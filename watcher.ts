@@ -2,10 +2,23 @@
 // added), the daemon less often. What it learns of which connection works in which folder is kept, since the daemon forgets
 // a connection when it ends and the ledger never knew.
 import { CallIndex, type CallOf, callerKey } from "./calls.ts";
-import type { Now, Periods } from "./contract.ts";
+import type { Now, Periods, RepositoryState, TodayUse } from "./contract.ts";
+import { isFolder, rootOf, run } from "./folder.ts";
 import { ask, daemonOf, findGortex } from "./gortex.ts";
 import { Ledger, type Use } from "./ledger.ts";
-import { type About, type Known, type Owned, ofSession, own, periodsOf, summarize } from "./summary.ts";
+import {
+	type About,
+	type Known,
+	type Owned,
+	ofRepo,
+	ofSession,
+	onlyRepos,
+	own,
+	periodsOf,
+	repoAt,
+	summarize,
+	todayOf,
+} from "./summary.ts";
 
 const LEDGER_MS = 3_000;
 const DAEMON_MS = 15_000;
@@ -26,7 +39,14 @@ export type Sources = {
 	readonly ledger: string;
 	readonly find: () => string | undefined;
 	readonly ask: (program: string, args: readonly string[]) => Promise<unknown>;
+	/** The main checkout of a folder's repository; the folder itself outside git; `null` where it is gone. */
+	readonly root: (folder: string) => Promise<string | null>;
 };
+
+const root = async (folder: string) => ((await isFolder(folder)) ? rootOf(folder, run) : null);
+
+const same = (a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>) =>
+	a.size === b.size && [...a].every(([key, value]) => b.get(key) === value);
 
 export class Watcher {
 	readonly #ledger: Ledger;
@@ -46,14 +66,25 @@ export class Watcher {
 	#summed = 0;
 	#owned: readonly Owned[] | undefined;
 	#asked = 0;
+	/** The repositories Gortex indexes, their names by path, as the daemon last told. */
+	#repos: ReadonlyMap<string, string> = new Map();
+	/** The main checkout of each folder asked about; `null`: the folder was gone. */
+	readonly #roots = new Map<string, string | null>();
+	/** The repository of each connection. */
+	#homes: ReadonlyMap<string, string> = new Map();
 
 	constructor(ledger: string, sources: Partial<Omit<Sources, "ledger">> = {}) {
-		this.#sources = { ledger, find: findGortex, ask, ...sources };
+		this.#sources = { ledger, find: findGortex, ask, root, ...sources };
 		this.#ledger = new Ledger(ledger);
 	}
 
 	get now(): Now {
 		return this.#now;
+	}
+
+	/** The repositories Gortex indexes, their names by path: the same map until they change. */
+	get repos(): ReadonlyMap<string, string> {
+		return this.#repos;
 	}
 
 	get #known(): Known {
@@ -64,6 +95,48 @@ export class Watcher {
 	periodsOf(session: string): Periods | null {
 		if (this.#owned === undefined) return null;
 		return periodsOf(ofSession(this.#owned, session), this.#summed || Date.now(), this.#known);
+	}
+
+	/** Learns which repository `folder` is of, for `repositoryAt`. */
+	async learn(folder: string): Promise<void> {
+		if (!this.#roots.has(folder)) this.#roots.set(folder, await this.#sources.root(folder));
+	}
+
+	/** The repository of `folder`, once learned. */
+	repositoryAt(folder: string): RepositoryState {
+		const root = this.#roots.get(folder);
+		const found =
+			root === undefined ? undefined : root === null ? this.#lastAt(folder) : repoAt(folder, root, this.#repos);
+		if (found !== undefined) return { kind: "found", ...found };
+		return { kind: root === undefined || this.#now.state === "looking" ? "looking" : "none" };
+	}
+
+	/** The repository of a folder that is gone, a removed worktree's: the only one its connections called for. */
+	#lastAt(folder: string): { readonly root: string; readonly name: string } | undefined {
+		const names = new Set<string>();
+		for (const [connection, at] of this.#folders) {
+			const name = at === folder ? this.#homes.get(connection) : undefined;
+			if (name !== undefined) names.add(name);
+		}
+		const [found] = [...this.#repos].filter(([, name]) => names.has(name));
+		return names.size === 1 && found !== undefined ? { root: found[0], name: found[1] } : undefined;
+	}
+
+	/** The savings in the repository of `folder`, as of the last sums. */
+	repositoryPeriods(folder: string): Periods | null {
+		const uses = this.#ofRepository(folder);
+		return uses && periodsOf(uses, this.#summed || Date.now(), this.#known);
+	}
+
+	repositoryToday(folder: string): TodayUse | null {
+		const uses = this.#ofRepository(folder);
+		return uses && todayOf(uses, this.#summed || Date.now());
+	}
+
+	#ofRepository(folder: string): readonly Owned[] | null {
+		const repository = this.repositoryAt(folder);
+		if (this.#owned === undefined || repository.kind !== "found") return null;
+		return ofRepo(this.#owned, repository.name, this.#homes);
 	}
 
 	/** Tells `watcher` each new state until the answer is called; the last one to go stops the looking. */
@@ -106,6 +179,7 @@ export class Watcher {
 				await this.#askDaemon();
 				this.#asked = Date.now();
 			}
+			await this.#findHomes();
 		} catch (error) {
 			// The next look may do better; until then what was seen stays.
 			console.error("gortex: a look failed", error);
@@ -139,6 +213,23 @@ export class Watcher {
 		this.#tell({ savings });
 	}
 
+	/** Finds the repositories of the connections with calls that name none: by their folder, else by their other calls. */
+	async #findHomes(): Promise<void> {
+		const uses = this.#seen ?? [];
+		const homes = onlyRepos(uses);
+		for (const connection of new Set(uses.filter(({ repo }) => repo === "").map((use) => use.connection))) {
+			const folder = this.#folders.get(connection);
+			if (folder === undefined) continue;
+			await this.learn(folder);
+			const found = this.repositoryAt(folder);
+			if (found.kind === "found") homes.set(connection, found.name);
+		}
+		if (same(homes, this.#homes)) return;
+		this.#homes = homes;
+		this.#summed = 0;
+		this.#sum();
+	}
+
 	async #askDaemon(): Promise<void> {
 		const program = this.#sources.find();
 		if (program === undefined) return this.#tell({ state: "missing", daemon: null });
@@ -151,7 +242,8 @@ export class Watcher {
 		} catch {
 			return this.#tell({ state: "stopped", daemon: null });
 		}
-		const { daemon, folders } = daemonOf(...read, Date.now());
+		const { daemon, folders, repos } = daemonOf(...read, Date.now());
+		if (!same(repos, this.#repos)) this.#repos = repos;
 		this.#tell({ state: "running", daemon });
 		const learned = [...folders]
 			.filter(([connection, folder]) => this.#folders.get(connection) !== folder)

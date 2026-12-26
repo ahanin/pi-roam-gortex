@@ -10,7 +10,13 @@ import type { Event } from "./calls.ts";
 export const connectionOf = (id: string): string => createHash("sha256").update(id).digest("hex").slice(0, 10);
 
 /** One call of a Gortex tool, as the ledger keeps it. */
-export type Use = Event & { readonly tool: string; readonly saved: number; readonly sent: number };
+export type Use = Event & {
+	/** The repository it was about, by Gortex's name for it; `""` where Gortex kept none. */
+	readonly repo: string;
+	readonly tool: string;
+	readonly saved: number;
+	readonly sent: number;
+};
 
 export class Ledger {
 	readonly #path: string;
@@ -42,15 +48,16 @@ export class Ledger {
 		// Nanoseconds are past what a JavaScript number holds exactly: they are divided in SQL.
 		const rows = this.#db
 			.prepare(
-				`select id, ts / 1000000 time, session_id session, tool, saved, returned sent from savings_events
+				`select id, ts / 1000000 time, session_id session, repo, tool, saved, returned sent from savings_events
 				where id > ? order by id`,
 			)
 			.all(after) as (Omit<Use, "connection"> & { id: number; session: string })[];
 		this.#uses = [
 			...kept,
-			...rows.map(({ time, session, tool, saved, sent }) => ({
+			...rows.map(({ time, session, repo, tool, saved, sent }) => ({
 				time,
 				connection: this.#connection(session),
+				repo,
 				tool,
 				saved,
 				sent,

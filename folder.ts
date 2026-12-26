@@ -98,7 +98,7 @@ export async function disconnect(gortex: string, folder: string, root: string, r
 	return answer.code === 0 ? null : reasonOf(answer);
 }
 
-const isFolder = (path: string) =>
+export const isFolder = (path: string) =>
 	stat(path).then(
 		(found) => found.isDirectory(),
 		() => false,

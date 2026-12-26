@@ -1,9 +1,14 @@
 // What the `gortex` program answers, read; and the watcher over it.
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
 import type { Now } from "../contract.ts";
 import { amount, dollars, percent, tokens } from "../format.ts";
 import { daemonOf } from "../gortex.ts";
+import { connectionOf } from "../ledger.ts";
 import { Watcher } from "../watcher.ts";
 
 const NOW = 1_800_000_000_000;
@@ -23,8 +28,9 @@ const STATUS = {
 const REPOS = [{ path: "/src/shop", branch: "main", stale: true, head_commit: "127a230" }];
 
 it("reads the daemon, and leaves the command line's connections out", () => {
-	const { daemon, folders } = daemonOf(STATUS, REPOS, NOW);
+	const { daemon, folders, repos } = daemonOf(STATUS, REPOS, NOW);
 	assert.deepEqual([...folders], [["aaaa", "/work/one"]]);
+	assert.deepEqual([...repos], [["/src/shop", "shop"]]);
 	assert.deepEqual(daemon.connections, [{ folder: "/work/one", since: NOW - 10_000 }]);
 	assert.deepEqual([daemon.version, daemon.running, daemon.queued, daemon.limit], ["v0.64.14", 2, 2, 16]);
 	assert.deepEqual(daemon.repos, [
@@ -80,4 +86,52 @@ it("tells apart a Gortex that isn't there and one that doesn't answer", async ()
 	assert.equal((await told(missing, settled)).state, "missing");
 	const stopped = new Watcher("/nowhere", { find: () => "gortex", ask: () => Promise.reject(new Error("no daemon")) });
 	assert.equal((await told(stopped, settled)).state, "stopped");
+});
+
+it("finds the repository of a folder, a worktree's by its main checkout", async () => {
+	const root = async (folder: string) => (folder === "/work/one" ? "/src/shop" : folder);
+	const watcher = new Watcher("/nowhere", { find: () => "gortex", ask: answer, root });
+	assert.equal(watcher.repositoryAt("/work/one").kind, "looking");
+	await watcher.learn("/work/one");
+	await watcher.learn("/work/other");
+	assert.equal(watcher.repositoryAt("/work/other").kind, "looking", "the daemon wasn't asked yet");
+	await told(watcher, ({ daemon }) => daemon !== null);
+	assert.deepEqual(watcher.repositoryAt("/work/one"), { kind: "found", name: "shop", root: "/src/shop" });
+	assert.equal(watcher.repositoryAt("/work/other").kind, "none");
+	assert.equal(watcher.repositoryPeriods("/work/one"), null, "no ledger");
+});
+
+it("knows a removed worktree's repository by the calls made from it", async () => {
+	const folder = mkdtempSync(join(tmpdir(), "pi-gortex-"));
+	const path = join(folder, "sidecar.sqlite");
+	const db = new DatabaseSync(path);
+	db.exec(`create table savings_events (id integer primary key autoincrement, ts integer not null, session_id text not null,
+		repo text not null, tool text not null, returned integer not null, saved integer not null)`);
+	const add = db.prepare(
+		"insert into savings_events (ts, session_id, repo, tool, returned, saved) values (1, ?, ?, 't', 1, 9)",
+	);
+	for (const [session, repo] of [
+		["a", "shop"],
+		["a", ""],
+		["b", "shop"],
+		["b", "search"],
+	] as const)
+		add.run(session, repo);
+	db.close();
+	const watcher = new Watcher(path, { find: () => "gortex", ask: answer, root: async () => null });
+	await Promise.all([watcher.learn("/gone"), watcher.learn("/gone/both")]);
+	const { promise, resolve } = Promise.withResolvers<void>();
+	const stop = watcher.watch(() => watcher.repositoryAt("/gone").kind === "found" && resolve(), {
+		folders: async () => [
+			{ connection: connectionOf("a"), folder: "/gone" },
+			{ connection: connectionOf("b"), folder: "/gone/both" },
+		],
+		keepFolders: async () => {},
+		calls: async () => ({ calls: [], conversations: [] }),
+	});
+	await promise;
+	assert.equal(watcher.repositoryPeriods("/gone")?.all.calls, 3, "with the call that names none");
+	assert.equal(watcher.repositoryAt("/gone/both").kind, "none", "called for two");
+	stop();
+	rmSync(folder, { recursive: true, force: true });
 });

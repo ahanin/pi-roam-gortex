@@ -49,12 +49,19 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ""
 const count = (value: unknown): number =>
 	typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
 
-/** The daemon as `daemon status` and `repos` tell it, and the folder of each connection. A field Gortex drops reads 0. */
+/**
+ * The daemon as `daemon status` and `repos` tell it, the folder of each connection, and the repositories' names by their paths. A
+ * field Gortex drops reads 0.
+ */
 export function daemonOf(
 	statusRead: unknown,
 	reposRead: unknown,
 	now: number,
-): { readonly daemon: Daemon; readonly folders: ReadonlyMap<string, string> } {
+): {
+	readonly daemon: Daemon;
+	readonly folders: ReadonlyMap<string, string>;
+	readonly repos: ReadonlyMap<string, string>;
+} {
 	const status = rec(statusRead);
 	const dispatch = rec(status.mcp_dispatch);
 	const lanes = Object.values(rec(dispatch.lanes)).map(rec);
@@ -72,6 +79,11 @@ export function daemonOf(
 	}
 	return {
 		folders,
+		repos: new Map(
+			list(status.tracked_repos)
+				.map((repo) => [text(repo.path), text(repo.prefix)] as const)
+				.filter(([path, name]) => path !== "" && name !== ""),
+		),
 		daemon: {
 			version: text(status.version).replace(/\+.*$/, ""),
 			ready: status.ready === true,

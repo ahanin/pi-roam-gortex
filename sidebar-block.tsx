@@ -23,18 +23,21 @@ import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { type Scope, useSidebar, useSidebarScope, useUnit } from "./choices.ts";
 import { Connect } from "./connect-view.tsx";
-import { Overview, type TodayUse } from "./contract.ts";
+import { Overview, RepositorySavings, type TodayUse } from "./contract.ts";
 import { GortexPane } from "./contract.web.ts";
 import { amount, percent, tokens } from "./format.ts";
 import { messages } from "./messages.ts";
 import { gortexPlugin } from "./plugin.ts";
 import { useRailSlots } from "./rail-slot.ts";
 import styles from "./sidebar-block.module.css";
+import { type InRepository, NO_REPOSITORY, shownScope, useRepository } from "./use-repository.ts";
 
 const NOW = ["now"] as const;
 const INFO = ["info"] as const;
+const TODAY = ["today"] as const;
 const SCOPES = [
-	["session", "inThisSession"],
+	["session", "inSessionShort"],
+	["repository", "inRepository"],
 	["all", "inAll"],
 ] as const satisfies readonly (readonly [Scope, string])[];
 
@@ -95,19 +98,38 @@ const NOTHING: TodayUse = {
 };
 
 function Block() {
+	const session = useShownSession();
+	return session === undefined ? <Figures {...NO_REPOSITORY} session={undefined} /> : <InSession session={session} />;
+}
+
+function InSession({ session }: { readonly session: SessionId }) {
+	return <Figures {...useRepository(session)} session={session} />;
+}
+
+function Figures({ session, at, repository, hint }: InRepository & { readonly session: SessionId | undefined }) {
 	const { t } = useMessages(messages);
 	const [sidebar, setSidebar] = useSidebar();
 	const [chosen, setScope] = useSidebarScope();
 	const [unit] = useUnit();
 	const popup = usePopup();
-	const session = useShownSession();
+	// Where the page shows no session there is only all of them; the choice comes back with the next session.
+	const scope: Scope = session === undefined ? "all" : shownScope(chosen, repository);
+	const shared = useHeld(RepositorySavings, scope === "repository" ? at : undefined, TODAY);
 	const hold = useHeld(Overview, {}, NOW);
 	const savings = hold.kind === "ready" ? hold.held.data.now.savings : null;
 	if (savings === null) return null;
-	// Where the page shows no session there is only all of them; the choice comes back with the next session.
-	const scope: Scope = session === undefined ? "all" : chosen;
-	const use =
-		scope === "all" ? savings.everyone : (savings.sessions.find((each) => each.session === session) ?? NOTHING);
+	const uses = {
+		session: () => savings.sessions.find((each) => each.session === session),
+		repository: () => (shared.kind === "ready" ? shared.held.data.today : undefined),
+		all: () => savings.everyone,
+	};
+	const use = uses[scope]() ?? NOTHING;
+	const waits = scope === "repository" && (repository.kind === "looking" || shared.kind === "loading");
+	const title = {
+		session: () => t("scopeSession"),
+		repository: () => t("scopeRepository", repository.kind === "found" ? repository.name : ""),
+		all: () => t("scopeAll"),
+	}[scope]();
 	const saved = amount(use, unit, t("noPrice"));
 	const folded = sidebar === "folded";
 	return (
@@ -130,9 +152,13 @@ function Block() {
 							<button
 								aria-pressed={scope === each}
 								data-gortex-block-scope={each}
-								disabled={each === "session" && session === undefined}
+								disabled={
+									each !== "all" &&
+									(session === undefined || (each === "repository" && repository.kind !== "found"))
+								}
 								key={each}
 								onClick={() => setScope(each)}
+								title={each === "repository" && session !== undefined ? hint : undefined}
 								type="button"
 							>
 								{t(name)}
@@ -143,7 +169,7 @@ function Block() {
 			</div>
 			{folded || scope === "all" || session === undefined ? null : <Connect brief session={session} />}
 			{folded ? null : use.calls === 0 ? (
-				<Text className={styles.none}>{t("noCallsToday")}</Text>
+				<Text className={styles.none}>{t(waits ? "loading" : "noCallsToday")}</Text>
 			) : (
 				<Popover.Root {...popup}>
 					<Popover.Trigger
@@ -158,7 +184,7 @@ function Block() {
 					<Popover.Portal>
 						<Popover.Positioner align="end" side="right" sideOffset={8}>
 							<Popover.Popup>
-								<Details scope={t(scope === "all" ? "scopeAll" : "scopeSession")} session={session} use={use} />
+								<Details scope={title} session={session} use={use} />
 							</Popover.Popup>
 						</Popover.Positioner>
 					</Popover.Portal>

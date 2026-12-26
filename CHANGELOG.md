@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0]
+
+- **Repository**, between **This session** and **All**, in the pane and in the sidebar: the savings of every session in the repository
+  the session works in, worktrees included.
+- A session's folder is **Indexed** or **Not indexed**, no longer "Connected" or "Disconnected": agents can be connected to Gortex in a folder
+  it doesn't index. **Index this folder** and **Stop indexing** change it.
+- The block in the sidebar says **Session** for "This session".
+
 ## [0.2.0]
 
 - In a folder Gortex indexes, agents have to use Gortex first: a plain read or search of an indexed file is refused, with the call to make

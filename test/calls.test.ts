@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { attribute, CallIndex, type CallOf, CallReader } from "../calls.ts";
 import type { Use } from "../ledger.ts";
-import { ofSession, own, periodsOf, summarize } from "../summary.ts";
+import { ofRepo, ofSession, onlyRepos, own, periodsOf, repoAt, summarize, todayOf } from "../summary.ts";
 
 const NOW = new Date(2026, 11, 26, 12, 0, 0).getTime();
 const HOUR = 3_600_000;
@@ -76,10 +76,51 @@ it("tells calls at one moment apart by the connection, and guesses nothing", () 
 	assert.deepEqual(whose([550, "a"], [750, "a"], [900, "a"]), ["3 big", "3 small", undefined], "on two models");
 });
 
+it("knows a folder's repository by its main checkout, else by the nearest around it", () => {
+	const repos = new Map([
+		["/src/shop", "shop"],
+		["/src/shop/packages/a", "a"],
+	]);
+	assert.deepEqual(repoAt("/work/tree", "/src/shop", repos), { root: "/src/shop", name: "shop" });
+	assert.equal(repoAt("/src/other/packages/a/x", "/src/other/packages/a", repos), undefined);
+	const plain = new Map([
+		["/src", "src"],
+		["/src/mono/a", "a"],
+	]);
+	assert.equal(repoAt("/src/mono/a/x", "/src/mono", plain)?.name, "a", "a tracked part of its repository");
+	assert.equal(repoAt("/src-old", "/src-old", plain), undefined, "beside it, not in it");
+});
+
+it("sums a repository's calls, whoever made them, those that name none by their connection's", () => {
+	const use = (connection: string, repo: string, time = NOW): Use => ({
+		time,
+		connection,
+		repo,
+		tool: "read_file",
+		sent: 1,
+		saved: 10,
+	});
+	const uses = [
+		use("a", "shop", NOW - 24 * HOUR),
+		use("a", ""),
+		use("b", "shop"),
+		use("b", "search"),
+		use("b", ""),
+		use("c", ""),
+	];
+	const homes = onlyRepos(uses);
+	assert.deepEqual([...homes], [["a", "shop"]], "two repositories tell nothing");
+	const owned = own(uses, new CallIndex([]));
+	assert.equal(ofRepo(owned, "shop", homes).length, 3);
+	assert.equal(ofRepo(owned, "shop", homes.set("c", "shop")).length, 4);
+	assert.equal(todayOf(ofRepo(owned, "shop", homes), NOW).calls, 3);
+});
+
 it("sums each period by agent, tool and model, each call at its own price", () => {
-	const use = (ago: number, connection: string, tool: string, sent: number, saved: number): Use => ({
+	const use = (ago: number, connection: string, tool: string, sent: number, saved: number, repo = "shop"): Use => ({
 		time: NOW - ago,
 		connection,
+		repo,
 		tool,
 		sent,
 		saved,

@@ -18,7 +18,7 @@ beforeEach(() => {
 	path = join(folder, "sidecar.sqlite");
 	db = new DatabaseSync(path);
 	db.exec(`create table savings_events (id integer primary key autoincrement, ts integer not null, session_id text not null,
-		tool text not null, returned integer not null, saved integer not null)`);
+		repo text not null, tool text not null, returned integer not null, saved integer not null)`);
 	ledger = new Ledger(path);
 });
 afterEach(() => {
@@ -28,9 +28,10 @@ afterEach(() => {
 });
 
 function call(ago: number, session: string, tool: string, returned: number, saved: number) {
-	db.prepare("insert into savings_events (ts, session_id, tool, returned, saved) values (?, ?, ?, ?, ?)").run(
+	db.prepare("insert into savings_events (ts, session_id, repo, tool, returned, saved) values (?, ?, ?, ?, ?, ?)").run(
 		BigInt(NOW - ago) * 1_000_000n + 123n,
 		session,
+		"shop",
 		tool,
 		returned,
 		saved,
@@ -45,7 +46,7 @@ it("reads what was added, and all of it anew after a wipe", () => {
 	call(HOUR, "a", "read_file", 10, 90);
 	const first = ledger.read()!;
 	assert.deepEqual(first, [
-		{ time: NOW - HOUR, connection: connectionOf("a"), tool: "read_file", saved: 90, sent: 10 },
+		{ time: NOW - HOUR, connection: connectionOf("a"), repo: "shop", tool: "read_file", saved: 90, sent: 10 },
 	]);
 	assert.equal(ledger.read(), first, "nothing new: the same array");
 	call(0, "b", "search_text", 1, 2);

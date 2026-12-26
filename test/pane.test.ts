@@ -145,16 +145,28 @@ it("shows what Gortex saved, and connects a folder to it", { skip: BROWSER_SKIP,
 	// Neither the pane nor the block has it connected; the pane's press does, for both, and lets it go after asking.
 	await browser.settled("[data-gortex-block] [data-gortex-link=apart] [data-gortex-connect]");
 	const linked = "[data-gortex-pane] [data-gortex-link]";
-	assert.match(await browser.text(linked), /^Disconnected$/);
+	assert.match(await browser.text(linked), /^Not indexed$/);
 	const [status, link] = [await browser.box("[data-gortex-state]"), await browser.box(linked)];
 	assert.ok(link.y === status.y && link.x >= status.x + status.width, "beside the engine's state");
 	await browser.click("[data-gortex-pane] [data-gortex-connect]");
 	await browser.settled("[data-gortex-pane] [data-gortex-link=connected] [data-gortex-disconnect]");
-	assert.match(await browser.text(linked), /^Connected$/);
+	assert.match(await browser.text(linked), /^Indexed$/);
 	await browser.wait(`!(${has("[data-gortex-block] [data-gortex-link]")})`);
 
-	await browser.click("[data-gortex-scope=all]");
-	await browser.wait(`${count("[data-gortex-agent]")} === 6`);
+	// Connected, its repository can be chosen in both: every session's agents there, less than all of them did.
+	await browser.settled("[data-gortex-scope=repository]:not([data-disabled]):not(:disabled)");
+	await browser.click("[data-gortex-block-scope=repository]");
+	await browser.settled("[data-gortex-block=repository] [data-gortex-meters]");
+	await browser.click("[data-gortex-unit=tokens]");
+	const totals: string[] = [];
+	for (const scope of ["session", "repository", "all"]) {
+		await browser.click(`[data-gortex-scope=${scope}]`);
+		await browser.wait(`${count("[data-gortex-agent]")} === ${scope === "session" ? 5 : 6}`);
+		totals.push(await browser.text("[data-gortex-total]"));
+	}
+	assert.equal(new Set(totals).size, 3, totals.join());
+	await browser.click("[data-gortex-unit=money]");
+	await browser.click("[data-gortex-block-scope=session]");
 	const pane = await browser.box("[data-gortex-pane]");
 	await picture("pane.png", { x: pane.x - 16, y: 41, width: 1280 - pane.x + 16, height: 827 });
 	await browser.click("[data-gortex-meters]");
@@ -176,9 +188,9 @@ it("shows what Gortex saved, and connects a folder to it", { skip: BROWSER_SKIP,
 	await browser.click("[data-gortex-disconnect]");
 	await browser.settled("[data-gortex-disconnect-ask]");
 	await browser.wait(`[...document.querySelectorAll("button")].some((e) => e.textContent === "Cancel")`);
-	assert.match(await browser.text(linked), /^Connected$/, "not before the person agreed");
+	assert.match(await browser.text(linked), /^Indexed$/, "not before the person agreed");
 	await browser.evaluate(
-		`[...document.querySelectorAll("button")].findLast((e) => e.textContent === "Disconnect").setAttribute("data-agree", "")`,
+		`[...document.querySelectorAll("button")].findLast((e) => e.textContent === "Stop indexing").setAttribute("data-agree", "")`,
 	);
 	await browser.click("[data-agree]");
 	await browser.settled("[data-gortex-pane] [data-gortex-link=apart]");
@@ -197,4 +209,8 @@ it("shows what Gortex saved, and connects a folder to it", { skip: BROWSER_SKIP,
 	await browser.wait(`!(${has("[data-gortex-block]")})`);
 	await browser.click("[data-gortex-sidebar-switch]");
 	await browser.settled("[data-gortex-block]");
+
+	// Where the page shows no session there is only all of them.
+	await page.open(`${path.slice(0, path.indexOf(`/${session}`))}/-?app=pi.coding.app`);
+	await browser.wait(has("[data-gortex-block=all] [data-gortex-block-scope=repository]:disabled"));
 });
