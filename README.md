@@ -1,0 +1,124 @@
+# Gortex
+
+A [Pi Roam](https://www.npmjs.com/package/@earendil-works/pi-roam) plugin that shows what
+[Gortex](https://github.com/zzet/gortex) does across your sessions, live: how much it kept out of the agents' context, in tokens and in
+money, which agents, models and tools that came from, and how its daemon and index are doing.
+
+It is no part of Gortex and not made by its authors. It doesn't give agents Gortex's tools: add Gortex to Pi as an MCP server for that.
+
+<img src="docs/pane.png" width="390" alt="The Gortex pane: money saved, six agents on a timeline with what each saved, the savings by model, and the folders agents are connected from">
+
+## Install
+
+```sh
+pi-roam plugin install npm:pi-roam-gortex
+```
+
+If that says `npm isn't available to this Pi`, the Node your Pi Roam runs on comes without npm. Install from GitHub instead:
+
+```sh
+pi-roam plugin install git:github.com/ahanin/pi-roam-gortex@v0.1.0
+```
+
+This stays on 0.1.0. Without `@v0.1.0` it follows the newest commit, released or not.
+
+Or use **Add plugin** on Pi Roam's Plugins page, with `npm:pi-roam-gortex` or the `git:` address.
+
+It needs:
+
+- Pi Roam 1.10 or newer 1.x.
+- Gortex on the machine Pi Roam runs on, its daemon running, and in Pi's `mcp.json`. Developed against Gortex 0.64.14.
+- You as an owner of the Pi. Nobody else sees anything of it, since it names every session.
+
+## Where it shows
+
+- **The pane:** in a session, open the **+** menu beside Chat and pick **Gortex**, or run **Show Gortex** from the command menu.
+- **The sidebar:** a small block at its bottom shows today's savings, tokens sent and rate, for the session on the page or for all. A
+  press on the figures shows more, a press on the title folds it. **Hide Gortex from the sidebar**, in the command menu or at the end of the
+  pane, puts it away.
+- **Under the composer:** one line says what Gortex saved in the session today. A press opens the pane.
+
+<img src="docs/sidebar.png" width="670" alt="The block at the bottom of the sidebar, and the figures of the session in full beside it">
+
+## What it shows
+
+- **This session | All:** the session the pane is in with its subagents, or every session.
+- **Tokens | Money** switches every savings figure. Money counts each call at the price of the model that made it, for uncached input, as Pi
+  counted it on that reply. Calls of an unknown model are left out of it, and the pane says how many.
+- **Agents**, sessions and subagents, by name, the last used first. A press opens the conversation; hovering shows how it was asked to
+  start, its models and its folder.
+- **By model | By tool call:** what each model's calls and each Gortex tool saved, and how many file reads returned the whole file.
+- **Connections and engine:** the folders agents are connected from, the index, calls running, memory and disk.
+
+**Saved is an estimate, Gortex's own:** the size of the files an answer stood in for, minus what it returned. With prompt caching or a
+subscription the bill drops by less than the money shown. How often agents read files without Gortex isn't counted.
+
+## Connected and disconnected
+
+Gortex answers only in folders it indexes. The chain link at the top of the pane says whether the session's folder is one, and changes it:
+
+- **Connect** has Gortex index the folder's repository (`gortex track`). A linked worktree is served through its main checkout, so that is
+  what gets indexed. An agent that was at work before may need to be told that Gortex answers now.
+- **Disconnect** drops that index (`gortex untrack`), after asking: every session in the repository and its worktrees loses it.
+
+## How it works
+
+While a page shows it, it reads Gortex's ledger, `~/.gortex/sidecar.sqlite`, every 3 seconds without ever writing to it, and asks
+`gortex daemon status` every 15. It never starts the daemon.
+
+The ledger knows the time of each call, but neither its agent nor its model. So each session's worker reads the session's own transcripts and
+tells the server when a tool call that reached Gortex ran, and on which model; the two are joined by time. Where agents called at the
+same moment, the connection's other calls decide, else the call stays unknown. An agent that no transcript tells of is named by its
+folder.
+
+A session tells of its past once its worker runs. If older calls show as **Unknown model**, open their session.
+
+**What it keeps**, in Pi's own database: when each Gortex call ran, on which model and at what price; each conversation's name, folder
+and the first 300 characters of its opening message; and the folder of each connection. It sends nothing anywhere.
+
+**What may break it:** the ledger's layout and how connections are named are Gortex's internals, and Pi Roam has no extension point at
+the bottom of its sidebar. A release of either may need one of this plugin.
+
+## Develop
+
+Needs Node 26.15.1 or newer.
+
+```sh
+npm install --ignore-scripts
+npm run format
+npm run check
+npm test
+```
+
+The test in a real browser runs when asked, over invented data and a stand-in for `gortex`:
+
+```sh
+PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN=/path/to/chromium npm test
+```
+
+With `GORTEX_SHOTS=docs` it also makes the pictures above anew.
+
+To run your checkout, `pi-roam plugin install <its folder>`, and **Apply** on the Plugins page after an edit.
+
+| File | What it does |
+| --- | --- |
+| `contract.ts`, `feed.ts` | what the page gets, and what the sessions' workers tell |
+| `server.ts`, `watcher.ts` | one watcher for every page: when to look |
+| `ledger.ts`, `gortex.ts` | reading Gortex's ledger, its daemon and its repositories |
+| `worker.ts`, `calls.ts` | finding Gortex calls in transcripts, and whose a ledger entry is |
+| `summary.ts` | the sums by period, agent, model and tool, with no I/O |
+| `folder.ts`, `folder-link.ts` | connecting a folder and letting it go |
+| `call-store.ts`, `folders.ts` | what is kept |
+| `web.tsx`, `overview-pane.tsx`, `connect-view.tsx` | the pane |
+| `sidebar-block.tsx`, `rail-slot.ts`, `session-chip.tsx` | the sidebar's block, its place, and the line under the composer |
+| `choices.ts`, `format.ts` | what a person chose to see, and numbers as they show |
+
+## Release
+
+1. Set the version in both `package.json` and `plugin.json`, and add its heading to `CHANGELOG.md`.
+2. `npm publish` (it runs the checks and tests first).
+3. Tag the commit `v<version>` and push the tag.
+
+## License
+
+[MIT](LICENSE)

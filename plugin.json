@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "ahanin.gortex",
+	"version": "0.1.0",
+	"title": "Gortex",
+	"description": "What Gortex is doing across your sessions, live: tokens saved, which sessions use it, which models and tools save most, and the state of its daemon and index.",
+	"icon": "bolt",
+	"requires": ["pi.coding", "pi.harness", "pi.sessions", "pi.subagents", "pi.transcript"]
+}
