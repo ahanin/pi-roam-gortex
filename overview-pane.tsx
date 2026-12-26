@@ -3,7 +3,15 @@ import { Button, SegmentedControl, Tabs, Text, Tooltip } from "@earendil-works/e
 import { type EpochMs, formatTime, type SessionId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { ErrorLine, NotAvailable, useHeld, useLinks, useMessages, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import {
+	ErrorLine,
+	NotAvailable,
+	useAction,
+	useHeld,
+	useLinks,
+	useMessages,
+	useWorkspace,
+} from "@earendil-works/pi-roam/v1/web";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { SubagentPane } from "@earendil-works/pi-roam/v1/web/subagents";
 import { type SidePartProps, useOpenConversation } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -23,9 +31,11 @@ import {
 } from "./contract.ts";
 import { amount, gigabytes, nameOf, percent, tokens, type Unit } from "./format.ts";
 import styles from "./gortex.module.css";
+import { GuardSwitch } from "./guard-contract.ts";
 import { messages } from "./messages.ts";
 
 const NOW = ["now"] as const;
+const ON = ["on"] as const;
 const PERIODS_READ = ["periods"] as const;
 const PERIODS = ["quarter", "hour", "hours", "today", "week", "all"] as const satisfies readonly PeriodName[];
 const UNITS = ["tokens", "money"] as const satisfies readonly Unit[];
@@ -154,15 +164,40 @@ function Shown({
 				</>
 			)}
 			<Text className={styles.small}>{t("estimate")}</Text>
-			<Button
-				className={styles.sidebarSwitch}
-				data-gortex-sidebar-switch=""
-				hierarchy="tertiary"
-				onClick={() => setSidebar(sidebar === "off" ? "open" : "off")}
-			>
-				{t(sidebar === "off" ? "showSidebar" : "hideSidebar")}
-			</Button>
+			<div className={styles.switches}>
+				<GuardButton />
+				<Button
+					data-gortex-sidebar-switch=""
+					hierarchy="tertiary"
+					onClick={() => setSidebar(sidebar === "off" ? "open" : "off")}
+				>
+					{t(sidebar === "off" ? "showSidebar" : "hideSidebar")}
+				</Button>
+			</div>
 		</div>
+	);
+}
+
+/** Whether agents have to use Gortex first, turned on and off. */
+function GuardButton() {
+	const { t } = useMessages(messages);
+	const hold = useHeld(GuardSwitch, {}, ON);
+	const held = hold.kind === "ready" ? hold.held : undefined;
+	const action = useAction(held);
+	if (held === undefined) return null;
+	const { on } = held.data;
+	return (
+		<>
+			<Button
+				data-gortex-guard={on ? "on" : "off"}
+				hierarchy="tertiary"
+				onClick={() => action.run((ctx) => held.plain.set({ on: !on }, ctx))}
+				pending={action.pending}
+			>
+				{t(on ? "guardOff" : "guardOn")}
+			</Button>
+			<ErrorLine text={action.error} />
+		</>
 	);
 }
 

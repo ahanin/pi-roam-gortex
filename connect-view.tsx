@@ -15,10 +15,12 @@ import {
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { FolderLink } from "./contract.ts";
 import styles from "./gortex.module.css";
+import { GuardSwitch } from "./guard-contract.ts";
 import { LinkOffIcon } from "./link-off-icon.tsx";
 import { messages } from "./messages.ts";
 
 const NOW = ["now"] as const;
+const ON = ["on"] as const;
 
 /** `brief`: in the sidebar, only while there is something to connect. */
 export function Connect({
@@ -41,6 +43,8 @@ export function Connect({
 		NOW,
 	);
 	const held = hold.kind === "ready" ? hold.held : undefined;
+	const guard = useHeld(GuardSwitch, owner ? {} : undefined, ON);
+	const guarded = guard.kind === "ready" && guard.held.data.on;
 	const action = useAction(held);
 	if (!owner || chosen === null || held === undefined) return null;
 	const { state, busy, failed } = held.data.now;
@@ -50,7 +54,7 @@ export function Connect({
 	const connected = state.kind === "connected";
 	const hint = {
 		looking: () => t("folderLooking"),
-		connected: () => (connected ? t("folderConnected", state.root) : ""),
+		connected: () => (connected ? `${t("folderConnected", state.root)}${guarded ? `. ${t("guardIs")}` : ""}` : ""),
 		apart: () => t("folderApart", chosen.folder),
 		gone: () => t("folderGone", chosen.folder),
 		elsewhere: () => t("folderElsewhere"),

@@ -229,8 +229,9 @@ a.label:hover {
 	color: var(--semantic-color-text-primary);
 }
 
-.sidebarSwitch {
-	align-self: flex-start;
+.switches {
+	display: flex;
+	flex-wrap: wrap;
 }
 
 .top {

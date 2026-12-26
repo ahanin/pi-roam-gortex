@@ -5,6 +5,9 @@ export const messages = gortexPlugin.messages({
 	en: {
 		title: "Gortex",
 		commandShow: "Show Gortex",
+		guardOn: "Require Gortex in connected folders",
+		guardOff: "Stop requiring Gortex",
+		guardIs: "Agents there have to try it before they read or search the files otherwise",
 		showSidebar: "Show Gortex in the sidebar",
 		hideSidebar: "Hide Gortex from the sidebar",
 		scopeSession: "This session, today",

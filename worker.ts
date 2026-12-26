@@ -28,6 +28,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { type Call, CallReader } from "./calls.ts";
 import { CallFeed, REPORT_MAX, TEXT_MAX } from "./feed.ts";
+import { guardAgents } from "./guard-worker.ts";
 import { gortexPlugin } from "./plugin.ts";
 
 /** Entries come in bursts: they are read together. */
@@ -40,6 +41,7 @@ const READ_SIZE = 32;
 type Progress = { through: number; readonly reader: CallReader; told: string | undefined };
 
 export default defineFacet((host) => {
+	guardAgents(host);
 	contribute(host, gortexPlugin.id("calls"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const harness = self.registry(SessionHarness);

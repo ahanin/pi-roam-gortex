@@ -1,11 +1,10 @@
 // The pane in a real browser on a real server, over a Gortex of the test's own (`demo.ts`). Runs with
 // PI_ROAM_BROWSER_TESTS=1 and CHROMIUM_BIN.
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, before, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
@@ -15,20 +14,18 @@ import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, owner } from "@e
 import type { ConversationId } from "@earendil-works/pi-roam/v1/worker";
 import { CallStore } from "../call-store.ts";
 import { demoGortex } from "./demo.ts";
+import { pluginCopy } from "./plugin-copy.ts";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
 /** The README's pictures are made anew here, when asked for. */
 const shots = process.env.GORTEX_SHOTS;
 
 const { HOME, PATH } = process.env;
-let plugin: string;
+let plugin: { readonly path: string; remove(): void };
 let home: string;
 let page: OpenedPage | undefined;
 before(() => {
 	home = realpathSync(mkdtempSync(join(tmpdir(), "pi-gortex-home-")));
-	plugin = mkdtempSync(join(tmpdir(), "pi-gortex-plugin-"));
-	for (const file of readdirSync(ROOT))
-		if (/\.(tsx?|css)$|^(package|plugin)\.json$/.test(file)) copyFileSync(join(ROOT, file), join(plugin, file));
+	plugin = pluginCopy();
 	// Both, so that nothing here can reach the machine's own Gortex.
 	process.env.HOME = home;
 	process.env.PATH = [join(home, ".local", "bin"), PATH].join(delimiter);
@@ -38,13 +35,13 @@ after(async () => {
 	process.env.HOME = HOME;
 	process.env.PATH = PATH;
 	rmSync(home, { recursive: true, force: true });
-	rmSync(plugin, { recursive: true, force: true });
+	plugin.remove();
 });
 
 it("shows what Gortex saved, and connects a folder to it", { skip: BROWSER_SKIP, timeout: 120_000 }, async () => {
 	const agents = demoGortex(home, Date.now());
 	for (const { path } of agents) mkdirSync(path, { recursive: true });
-	page = await openPage({ plugins: [plugin], as: owner, viewport: DESKTOP }, context);
+	page = await openPage({ plugins: [plugin.path], as: owner, viewport: DESKTOP }, context);
 	const { browser, server } = page;
 	const by = { kind: "person", person: page.as.person } as const;
 	const { path, session } = await server.host.root(async (ctx) => {
@@ -185,6 +182,12 @@ it("shows what Gortex saved, and connects a folder to it", { skip: BROWSER_SKIP,
 	);
 	await browser.click("[data-agree]");
 	await browser.settled("[data-gortex-pane] [data-gortex-link=apart]");
+
+	// The owner's switch: whether agents have to use Gortex first.
+	await browser.click("[data-gortex-guard=on]");
+	await browser.settled("[data-gortex-guard=off]");
+	await browser.click("[data-gortex-guard=off]");
+	await browser.settled("[data-gortex-guard=on]");
 
 	// Folded, put away and back.
 	await browser.click("[data-gortex-fold]");

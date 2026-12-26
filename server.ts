@@ -19,6 +19,7 @@ import { type Now, Overview, type Periods, SessionSavings } from "./contract.ts"
 import { CallFeed } from "./feed.ts";
 import { serveFolderLinks } from "./folder-link.ts";
 import { FoldersStore, serveFolders } from "./folders.ts";
+import { serveGuard } from "./guard-server.ts";
 import { type Kept, Watcher } from "./watcher.ts";
 
 export default defineFacet((host) => {
@@ -26,6 +27,7 @@ export default defineFacet((host) => {
 	serveFolders(host);
 	serveCalls(host);
 	serveFolderLinks(host);
+	serveGuard(host);
 	const keptBy = (self: Pick<Self, "get">): Kept => {
 		const folders = self.get(FoldersStore, {});
 		const calls = self.get(CallStore, {});

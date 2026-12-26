@@ -61,6 +61,22 @@ Gortex answers only in folders it indexes. The chain link at the top of the pane
   what gets indexed. An agent that was at work before may need to be told that Gortex answers now.
 - **Disconnect** drops that index (`gortex untrack`), after asking: every session in the repository and its worktrees loses it.
 
+## Gortex first
+
+In a connected folder, agents have to use Gortex before they read files otherwise. They are told so in their prompt, and a `read`, or a `cat`,
+`sed -n`, `grep`, `rg` or the like in `bash`, of a file Gortex indexes is refused with the call of Gortex to make instead. That holds for
+subagents and for calls from scripts.
+
+It falls back by itself. The same call goes through once the agent tried Gortex for that file or search, or Gortex failed. These always
+go through:
+
+- files Gortex doesn't index, pictures, and `SKILL.md` files;
+- edits, git, builds and tests, and any command too involved to be sure of what it reads;
+- everything while Gortex doesn't answer, and for an agent that doesn't have its tools.
+
+It guides agents and doesn't lock files away: a script of its own can still read them. **Stop requiring Gortex**, at the end of the pane,
+turns it off for every session.
+
 ## How it works
 
 While a page shows it, it reads Gortex's ledger, `~/.gortex/sidecar.sqlite`, every 3 seconds without ever writing to it, and asks
@@ -107,6 +123,8 @@ To run your checkout, `pi-roam plugin install <its folder>`, and **Apply** on th
 | `ledger.ts`, `gortex.ts` | reading Gortex's ledger, its daemon and its repositories |
 | `worker.ts`, `calls.ts` | finding Gortex calls in transcripts, and whose a ledger entry is |
 | `summary.ts` | the sums by period, agent, model and tool, with no I/O |
+| `shell.ts`, `guard.ts` | what a command reads, and whether it goes through |
+| `guard-worker.ts`, `guard-server.ts`, `guard-contract.ts` | the gate at the agents, what Gortex indexes, and the switch |
 | `folder.ts`, `folder-link.ts` | connecting a folder and letting it go |
 | `call-store.ts`, `folders.ts` | what is kept |
 | `web.tsx`, `overview-pane.tsx`, `connect-view.tsx` | the pane |
@@ -115,9 +133,12 @@ To run your checkout, `pi-roam plugin install <its folder>`, and **Apply** on th
 
 ## Release
 
-1. Set the version in both `package.json` and `plugin.json`, and add its heading to `CHANGELOG.md`.
-2. `npm publish` (it runs the checks and tests first).
-3. Tag the commit `v<version>` and push the tag.
+1. Say what is new in `CHANGELOG.md`, under `## [<version>]`, and commit.
+2. `npm run release -- <version> --dry-run` checks everything and changes nothing.
+3. `npm run release -- <version>` writes the version into `package.json`, `plugin.json` and this file, commits, tags, pushes, and publishes
+   to npm, which may ask you to confirm. After a failure, the same command goes on where it stopped.
+
+It needs `npm login`, and push access to the repository. With `CHROMIUM_BIN` set it runs the browser test too.
 
 ## License
 

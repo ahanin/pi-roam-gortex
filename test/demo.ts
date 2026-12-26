@@ -145,6 +145,7 @@ repos)
 	if [ -f "${tracked}" ]; then printf '[${JSON.stringify(base)},{"path":"%s"}]' "$(cat "${tracked}")"
 	else printf '[${JSON.stringify(base)}]'; fi ;;
 call) [ -f "${tracked}" ] || { echo "Error: the gortex daemon does not track $PWD" >&2; exit 1; } ;;
+files) [ "$(cat "${tracked}" 2>/dev/null)" = "$PWD" ] || { echo "Error: the gortex daemon does not track $PWD" >&2; exit 1; }; ls ;;
 track) printf '%s' "$2" > "${tracked}" ;;
 untrack) rm "${tracked}" ;;
 *) exit 2 ;;
