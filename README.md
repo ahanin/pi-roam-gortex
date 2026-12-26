@@ -17,10 +17,10 @@ pi-roam plugin install npm:pi-roam-gortex
 If that says `npm isn't available to this Pi`, the Node your Pi Roam runs on comes without npm. Install from GitHub instead:
 
 ```sh
-pi-roam plugin install git:github.com/ahanin/pi-roam-gortex@v0.2.0
+pi-roam plugin install git:github.com/ahanin/pi-roam-gortex@v0.3.0
 ```
 
-This stays on 0.2.0. Without `@v0.2.0` it follows the newest commit, released or not.
+This stays on 0.3.0. Without `@v0.3.0` it follows the newest commit, released or not.
 
 Or use **Add plugin** on Pi Roam's Plugins page, with `npm:pi-roam-gortex` or the `git:` address.
 
