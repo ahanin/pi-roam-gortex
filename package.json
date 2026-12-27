@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-gortex",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"description": "What Gortex saves and does across your Pi Roam sessions, live: tokens and money by agent, model and tool.",
 	"keywords": [
 		"pi-roam",

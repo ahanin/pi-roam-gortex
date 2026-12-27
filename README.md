@@ -22,7 +22,7 @@ It is no part of Gortex and not made by its authors. It doesn't give agents Gort
 <details>
 <summary>Other install options</summary>
 
-The default branch may include unreleased changes. To pin a release, use `git:github.com/ahanin/pi-roam-gortex@v0.3.0`. For npm, use
+The default branch may include unreleased changes. To pin a release, use `git:github.com/ahanin/pi-roam-gortex@v0.4.0`. For npm, use
 `npm:pi-roam-gortex`; if that says `npm isn't available to this Pi`, the Node your Pi Roam runs on comes without npm: use a GitHub address.
 
 From a terminal, run either command:
