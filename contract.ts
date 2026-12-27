@@ -124,14 +124,28 @@ export type Periods = Static<typeof Periods>;
 export const Savings = obj({ ...PERIODS, sessions: arr(SessionUse), everyone: TodayUse });
 export type Savings = Static<typeof Savings>;
 
-/** A repository Gortex indexes. `stale`: its files moved on since. */
+/**
+ * A linked worktree Gortex serves through its repository's index, with its own files. `ready`: its own state is served, not yet the
+ * main checkout's; `files`: `null` until they were counted.
+ */
+export const Worktree = obj({
+	path: Folder,
+	branch: str({ max: 500 }),
+	ready: bool(),
+	files: union([Count, nul()]),
+});
+export type Worktree = Static<typeof Worktree>;
+
+/** A repository Gortex indexes. `stale`: its files moved on since. A worktree indexed by itself is one of its own. */
 export const Repo = obj({
 	name: str({ max: 500 }),
+	path: Folder,
 	branch: str({ max: 500 }),
 	stale: bool(),
 	files: Count,
 	symbols: Count,
 	indexed: Time,
+	worktrees: arr(Worktree),
 });
 
 /** An agent connected now, by the folder it works in. */

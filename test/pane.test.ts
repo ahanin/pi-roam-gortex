@@ -153,6 +153,17 @@ it("shows what Gortex saved, and connects a folder to it", { skip: BROWSER_SKIP,
 	assert.match(await browser.text(linked), /^Indexed$/);
 	await browser.wait(`!(${has("[data-gortex-block] [data-gortex-link]")})`);
 
+	// The engine lists the repository and its worktrees, the session's own place marked.
+	await browser.wait(`${count("[data-gortex-worktree]")} === 3`);
+	assert.match(await browser.text('[data-gortex-worktree$="/shop-cart"]'), /shop-cart on cart.*415 files, ready/s);
+	assert.match(await browser.text('[data-gortex-worktree$="/shop-search"]'), /shop-search on search.*getting ready/s);
+	await browser.wait(`[...document.querySelectorAll("[title$='/code/shop'][data-here]")].length === 1`);
+	if (shots !== undefined) {
+		await browser.evaluate(`document.querySelector("[data-gortex-worktree]").scrollIntoView({ block: "center" })`);
+		await picture("worktrees.png", { x: 640, y: 41, width: 640, height: 827 });
+		await browser.evaluate(`document.querySelector("[data-gortex-pane]").scrollTo(0, 0)`);
+	}
+
 	// Connected, its repository can be chosen in both: every session's agents there, less than all of them did.
 	await browser.settled("[data-gortex-scope=repository]:not([data-disabled]):not(:disabled)");
 	await browser.click("[data-gortex-block-scope=repository]");

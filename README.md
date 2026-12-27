@@ -60,7 +60,9 @@ It needs:
 - **Agents**, sessions and subagents, by name, the last used first. A press opens the conversation; hovering shows how it was asked to
   start, its models and its folder.
 - **By model | By tool call:** what each model's calls and each Gortex tool saved, and how many file reads returned the whole file.
-- **Connections and engine:** the folders agents are connected from, the index, calls running, memory and disk.
+- **Connections and engine:** the folders agents are connected from, the index, calls running, memory and disk. Each repository's git
+  worktrees are listed under it with their branch and files, and whether Gortex serves their own state yet. Where the session works is
+  in bold.
 
 **Saved is an estimate, Gortex's own:** the size of the files an answer stood in for, minus what it returned. With prompt caching or a
 subscription the bill drops by less than the money shown. How often agents read files without Gortex isn't counted.
@@ -70,7 +72,7 @@ subscription the bill drops by less than the money shown. How often agents read 
 Gortex answers only in folders it indexes. The chain link at the top of the pane says whether the session's folder is one, and changes it:
 
 - **Index this folder** has Gortex index the folder's repository (`gortex track`). A linked worktree is served through its main checkout, so that is
-  what gets indexed. An agent that was at work before may need to be told that Gortex answers now.
+  what gets indexed. Gortex finds worktrees made later by itself. An agent that was at work before may need to be told that Gortex answers now.
 - **Stop indexing** drops that index (`gortex untrack`), after asking: every session in the repository and its worktrees loses it.
 
 ## Gortex first
@@ -92,7 +94,7 @@ turns it off for every session.
 ## How it works
 
 While a page shows it, it reads Gortex's ledger, `~/.gortex/sidecar.sqlite`, every 3 seconds without ever writing to it, and asks
-`gortex daemon status` every 15. It never starts the daemon.
+`gortex daemon status` and `gortex repos` every 15. A worktree's files are counted with `gortex files`, again only once it changed. It never starts the daemon.
 
 The ledger knows the time of each call, but neither its agent nor its model. So each session's worker reads the session's own transcripts and
 tells the server when a tool call that reached Gortex ran, and on which model; the two are joined by time. Where agents called at the

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.4.0]
+
+- The pane lists the git worktrees of each repository Gortex indexes, under it: branch, files, and whether they are ready. The repository
+  or worktree the session works in is in bold.
+
 ## [0.3.0]
 
 - **Repository**, between **This session** and **All**, in the pane and in the sidebar: the savings of every session in the repository

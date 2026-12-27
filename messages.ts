@@ -109,6 +109,9 @@ export const messages = gortexPlugin.messages({
 		engine: "Engine",
 		repo: (name: string, branch: string) => (branch === "" ? name : `${name} on ${branch}`),
 		repoHolds: (files: string, symbols: string) => `${files} files, ${symbols} symbols, indexed`,
+		worktreeHolds: (files: string) => `worktree, ${files} files, ready`,
+		worktreeReady: "worktree, ready",
+		worktreeWaits: "worktree, getting ready",
 		callsRunning: "Calls running",
 		callsNow: (running: number, limit: number, queued: number, refused: number) =>
 			`${running} of ${limit}, ${queued} queued, ${refused} refused`,

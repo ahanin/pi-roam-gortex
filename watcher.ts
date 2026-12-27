@@ -2,9 +2,9 @@
 // added), the daemon less often. What it learns of which connection works in which folder is kept, since the daemon forgets
 // a connection when it ends and the ledger never knew.
 import { CallIndex, type CallOf, callerKey } from "./calls.ts";
-import type { Now, Periods, RepositoryState, TodayUse } from "./contract.ts";
+import type { Daemon, Now, Periods, RepositoryState, TodayUse, Worktree } from "./contract.ts";
 import { isFolder, rootOf, run } from "./folder.ts";
-import { ask, daemonOf, findGortex } from "./gortex.ts";
+import { ask, daemonOf, findGortex, worktreesOf } from "./gortex.ts";
 import { Ledger, type Use } from "./ledger.ts";
 import {
 	type About,
@@ -24,6 +24,7 @@ const LEDGER_MS = 3_000;
 const DAEMON_MS = 15_000;
 /** Without a call the periods move on all the same, and yesterday ends. */
 const PERIODS_MS = 60_000;
+const FILES_MS = 15_000;
 
 type Folder = { readonly connection: string; readonly folder: string };
 
@@ -41,9 +42,16 @@ export type Sources = {
 	readonly ask: (program: string, args: readonly string[]) => Promise<unknown>;
 	/** The main checkout of a folder's repository; the folder itself outside git; `null` where it is gone. */
 	readonly root: (folder: string) => Promise<string | null>;
+	/** How many files Gortex serves at a folder; `null` where it doesn't say. */
+	readonly files: (program: string, folder: string) => Promise<number | null>;
 };
 
 const root = async (folder: string) => ((await isFolder(folder)) ? rootOf(folder, run) : null);
+
+const files = async (program: string, folder: string) => {
+	const { code, out } = await run(program, ["files", "--format", "flat", "--no-progress"], folder, FILES_MS);
+	return code === 0 ? out.split("\n").filter((line) => line !== "").length : null;
+};
 
 const same = (a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>) =>
 	a.size === b.size && [...a].every(([key, value]) => b.get(key) === value);
@@ -68,13 +76,17 @@ export class Watcher {
 	#asked = 0;
 	/** The repositories Gortex indexes, their names by path, as the daemon last told. */
 	#repos: ReadonlyMap<string, string> = new Map();
+	/** The worktrees of each repository by its path, as last told. */
+	readonly #worktrees = new Map<string, readonly Worktree[]>();
+	/** The files counted at each worktree, and at which version of it. */
+	readonly #counted = new Map<string, { readonly version: string; readonly files: number }>();
 	/** The main checkout of each folder asked about; `null`: the folder was gone. */
 	readonly #roots = new Map<string, string | null>();
 	/** The repository of each connection. */
 	#homes: ReadonlyMap<string, string> = new Map();
 
 	constructor(ledger: string, sources: Partial<Omit<Sources, "ledger">> = {}) {
-		this.#sources = { ledger, find: findGortex, ask, root, ...sources };
+		this.#sources = { ledger, find: findGortex, ask, root, files, ...sources };
 		this.#ledger = new Ledger(ledger);
 	}
 
@@ -244,7 +256,7 @@ export class Watcher {
 		}
 		const { daemon, folders, repos } = daemonOf(...read, Date.now());
 		if (!same(repos, this.#repos)) this.#repos = repos;
-		this.#tell({ state: "running", daemon });
+		this.#tell({ state: "running", daemon: this.#withWorktrees(daemon) });
 		const learned = [...folders]
 			.filter(([connection, folder]) => this.#folders.get(connection) !== folder)
 			.map(([connection, folder]) => ({ connection, folder }));
@@ -254,6 +266,38 @@ export class Watcher {
 			this.#sum();
 			await this.#kept?.keepFolders(learned);
 		}
+		// Last: it takes a question for each repository, and the rest shows meanwhile.
+		await this.#findWorktrees(program, daemon);
+		this.#tell({ daemon: this.#withWorktrees(daemon) });
+	}
+
+	#withWorktrees(daemon: Daemon): Daemon {
+		const repos = daemon.repos.map((repo) => ({ ...repo, worktrees: [...(this.#worktrees.get(repo.path) ?? [])] }));
+		return { ...daemon, repos };
+	}
+
+	async #findWorktrees(program: string, daemon: Daemon): Promise<void> {
+		const own = new Set(daemon.repos.map(({ path }) => path));
+		const seen = new Set<string>();
+		for (const { path: repo, indexed } of daemon.repos) {
+			// Gortex lists only those of the repository it is asked about.
+			const args = ["repos", "families", "--index", repo, "--format", "json"];
+			const listed = worktreesOf(await this.#sources.ask(program, args).catch(() => null));
+			const found: Worktree[] = [];
+			for (const { version: served, ...worktree } of listed) {
+				if (own.has(worktree.path) || seen.has(worktree.path)) continue;
+				seen.add(worktree.path);
+				const version = `${served} ${indexed}`;
+				const had = this.#counted.get(worktree.path);
+				if (worktree.ready && had?.version !== version) {
+					const files = await this.#sources.files(program, worktree.path);
+					if (files !== null) this.#counted.set(worktree.path, { version, files });
+				}
+				found.push({ ...worktree, files: this.#counted.get(worktree.path)?.files ?? null });
+			}
+			this.#worktrees.set(repo, found);
+		}
+		for (const path of this.#counted.keys()) if (!seen.has(path)) this.#counted.delete(path);
 	}
 
 	#tell(part: Partial<Now>): void {

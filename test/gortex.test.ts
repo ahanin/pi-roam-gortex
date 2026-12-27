@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
 import type { Now } from "../contract.ts";
 import { amount, dollars, percent, tokens } from "../format.ts";
-import { daemonOf } from "../gortex.ts";
+import { daemonOf, worktreesOf } from "../gortex.ts";
 import { connectionOf } from "../ledger.ts";
 import { Watcher } from "../watcher.ts";
 
@@ -34,7 +34,16 @@ it("reads the daemon, and leaves the command line's connections out", () => {
 	assert.deepEqual(daemon.connections, [{ folder: "/work/one", since: NOW - 10_000 }]);
 	assert.deepEqual([daemon.version, daemon.running, daemon.queued, daemon.limit], ["v0.64.14", 2, 2, 16]);
 	assert.deepEqual(daemon.repos, [
-		{ name: "shop", branch: "main", stale: true, files: 5, symbols: 50, indexed: 1_799_999_000_000 },
+		{
+			name: "shop",
+			path: "/src/shop",
+			branch: "main",
+			stale: true,
+			files: 5,
+			symbols: 50,
+			indexed: 1_799_999_000_000,
+			worktrees: [],
+		},
 	]);
 });
 
@@ -78,6 +87,62 @@ it("tells the daemon, and keeps the folders it learns", async () => {
 	assert.deepEqual([now.state, now.savings, now.daemon?.repos.length], ["running", null, 1]);
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.deepEqual(kept, [{ connection: "aaaa", folder: "/work/one" }]);
+});
+
+const route = { graph_id: "g", commit_generation_id: 2, dirty_generation_id: 3, ready: true };
+const linked = {
+	effective_mode: "automatic",
+	state: "checkout_ready",
+	root_path: "/work/one",
+	head_ref: "refs/heads/a/b",
+};
+const familiesOf = (...checkouts: object[]) => ({ families: [{ checkouts }] });
+
+it("reads the worktrees served through a repository, and leaves out what is none or being removed", () => {
+	const read = worktreesOf(
+		familiesOf(
+			{ effective_mode: "dedicated", state: "checkout_ready", root_path: "/src/shop" },
+			{ ...linked, route },
+			{ ...linked, root_path: "/work/new", head_ref: undefined },
+			{ ...linked, root_path: "/work/gone", state: "removal_grace", route },
+		),
+	);
+	assert.deepEqual(
+		read.map(({ path, branch, ready }) => [path, branch, ready]),
+		[
+			["/work/new", "", false],
+			["/work/one", "a/b", true],
+		],
+	);
+	assert.deepEqual(worktreesOf(null), []);
+});
+
+it("tells each repository's worktrees, and counts their files again only once they changed", async (test) => {
+	test.mock.timers.enable({ apis: ["Date"], now: NOW });
+	let served: object = familiesOf({ ...linked, route }, { ...linked, root_path: "/src/shop", route });
+	const counted: string[] = [];
+	const watcher = new Watcher("/nowhere", {
+		find: () => "gortex",
+		ask: async (program, args) => {
+			if (args[1] !== "families") return answer(program, args);
+			assert.equal(args[args.indexOf("--index") + 1], "/src/shop");
+			return served;
+		},
+		files: async (_program, folder) => counted.push(folder) + 5,
+	});
+	const look = async () => {
+		test.mock.timers.tick(20_000);
+		await watcher.look();
+		return watcher.now.daemon?.repos[0]?.worktrees;
+	};
+	const shown = { path: "/work/one", branch: "a/b", ready: true, files: 6 };
+	assert.deepEqual(await look(), [shown], "not the repository itself");
+	assert.deepEqual(await look(), [shown]);
+	assert.deepEqual(counted, ["/work/one"]);
+	served = familiesOf({ ...linked, route: { ...route, dirty_generation_id: 4 } });
+	assert.deepEqual(await look(), [{ ...shown, files: 7 }]);
+	served = familiesOf();
+	assert.deepEqual(await look(), []);
 });
 
 it("tells apart a Gortex that isn't there and one that doesn't answer", async () => {

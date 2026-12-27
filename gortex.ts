@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { accessSync, constants } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
-import type { Daemon } from "./contract.ts";
+import type { Daemon, Worktree } from "./contract.ts";
 
 const TIMEOUT_MS = 15_000;
 const OUTPUT_MAX = 64 * 1024 * 1024;
@@ -95,19 +95,45 @@ export function daemonOf(
 			limit: count(dispatch.limit),
 			queued: lane("queue_depth"),
 			refused: lane("refusals"),
-			repos: list(status.tracked_repos).map((repo) => {
-				const more = known.get(text(repo.path));
-				return {
-					name: text(repo.prefix),
-					branch: text(more?.branch),
-					// Gortex tells by the commit it indexed: outside git there is none, and it calls such a folder stale forever.
-					stale: more?.stale === true && text(more.head_commit) !== "",
-					files: count(repo.files),
-					symbols: count(repo.nodes),
-					indexed: count(repo.last_index_unix) * 1_000,
-				};
-			}),
+			// Gortex tells them in another order each time.
+			repos: list(status.tracked_repos)
+				.map((repo) => {
+					const more = known.get(text(repo.path));
+					return {
+						name: text(repo.prefix),
+						path: text(repo.path),
+						branch: text(more?.branch),
+						// Gortex tells by the commit it indexed: outside git there is none, and it calls such a folder stale forever.
+						stale: more?.stale === true && text(more.head_commit) !== "",
+						files: count(repo.files),
+						symbols: count(repo.nodes),
+						indexed: count(repo.last_index_unix) * 1_000,
+						worktrees: [],
+					};
+				})
+				.sort((a, b) => (a.name < b.name ? -1 : 1)),
 			connections,
 		},
 	};
+}
+
+/** A worktree as Gortex lists it; `version` changes with what Gortex serves of it. */
+export type ListedWorktree = Omit<Worktree, "files"> & { readonly version: string };
+
+/** The worktrees `repos families` tells of that are served through their repository, those being removed left out. */
+export function worktreesOf(familiesRead: unknown): readonly ListedWorktree[] {
+	return list(rec(familiesRead).families)
+		.flatMap((family) => list(family.checkouts))
+		.filter((each) => each.effective_mode === "automatic" && !text(each.state).startsWith("remov"))
+		.map((each) => {
+			const route = rec(each.route);
+			return {
+				path: text(each.root_path),
+				branch: text(each.head_ref).replace(/^refs\/heads\//, ""),
+				ready: each.state === "checkout_ready" && route.ready === true,
+				version: [route.graph_id, route.commit_generation_id, route.dirty_generation_id].join(),
+			};
+		})
+		.filter(({ path }) => path !== "")
+		.sort((a, b) => (a.path < b.path ? -1 : 1));
 }

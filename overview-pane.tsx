@@ -15,7 +15,7 @@ import {
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { SubagentPane } from "@earendil-works/pi-roam/v1/web/subagents";
 import { type SidePartProps, useOpenConversation } from "@earendil-works/pi-roam/v1/web/transcript";
-import type { MouseEvent, ReactNode } from "react";
+import { Fragment, type MouseEvent, type ReactNode } from "react";
 import { type Breakdown, type Scope, useBreakdown, usePaneScope, usePeriod, useSidebar, useUnit } from "./choices.ts";
 import { Connect } from "./connect-view.tsx";
 import {
@@ -176,7 +176,7 @@ function Shown({
 			{daemon === null ? null : (
 				<>
 					{scope === "all" ? <Connections daemon={daemon} /> : null}
-					<Engine daemon={daemon} />
+					<Engine daemon={daemon} folder={at?.folder} />
 				</>
 			)}
 			<Text className={styles.small}>{t("estimate")}</Text>
@@ -627,14 +627,25 @@ function Tools({ period, show, unit }: BreakdownProps) {
 function Row({
 	name,
 	title,
+	worktree,
+	here = false,
 	children,
 }: {
 	readonly name: ReactNode;
 	readonly title?: string;
+	/** Its folder, for a worktree: it stands under its repository. */
+	readonly worktree?: string;
+	/** Stands out, as where the session works. */
+	readonly here?: boolean;
 	readonly children: ReactNode;
 }) {
 	return (
-		<div className={styles.row} title={title}>
+		<div
+			className={styles.row}
+			data-gortex-worktree={worktree}
+			data-here={here ? "" : undefined}
+			title={title ?? worktree}
+		>
 			<span>{name}</span>
 			<span>{children}</span>
 		</div>
@@ -663,14 +674,33 @@ function Connections({ daemon }: { readonly daemon: Daemon }) {
 	);
 }
 
-function Engine({ daemon }: { readonly daemon: Daemon }) {
+/** `folder`: where the session works. */
+function Engine({ daemon, folder }: { readonly daemon: Daemon; readonly folder: string | undefined }) {
 	const { t } = useMessages(messages);
+	// The innermost: a worktree may lie inside its repository.
+	const here = daemon.repos
+		.flatMap((repo) => [repo.path, ...repo.worktrees.map(({ path }) => path)])
+		.filter((path) => folder === path || folder?.startsWith(`${path}/`))
+		.sort((a, b) => b.length - a.length)[0];
 	return (
 		<Section title={t("engine")}>
 			{daemon.repos.map((repo) => (
-				<Row key={repo.name} name={t("repo", repo.name, repo.branch)}>
-					{t("repoHolds", whole(repo.files), whole(repo.symbols))} <TimeAgo at={repo.indexed as EpochMs} />
-				</Row>
+				<Fragment key={repo.name}>
+					<Row here={repo.path === here} name={t("repo", repo.name, repo.branch)} title={repo.path}>
+						{t("repoHolds", whole(repo.files), whole(repo.symbols))} <TimeAgo at={repo.indexed as EpochMs} />
+					</Row>
+					<Rows
+						rows={repo.worktrees.map(({ path, branch, ready, files }) => (
+							<Row here={path === here} key={path} name={t("repo", nameOf(path), branch)} worktree={path}>
+								{!ready
+									? t("worktreeWaits")
+									: files === null
+										? t("worktreeReady")
+										: t("worktreeHolds", whole(files))}
+							</Row>
+						))}
+					/>
+				</Fragment>
 			))}
 			<Row name={t("callsRunning")}>
 				{t("callsNow", daemon.running, daemon.limit, daemon.queued, daemon.refused)}

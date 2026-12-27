@@ -202,6 +202,14 @@ a.label:hover {
 	overflow-wrap: anywhere;
 }
 
+.row[data-gortex-worktree] {
+	padding-inline-start: var(--semantic-dimension-space-gap-medium);
+}
+
+.row[data-here] > :first-child {
+	font-weight: 600;
+}
+
 .row > :last-child {
 	color: var(--semantic-color-text-secondary);
 	text-align: end;

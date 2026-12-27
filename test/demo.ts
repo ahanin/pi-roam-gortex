@@ -146,6 +146,19 @@ export function demoGortex(home: string, now: number): readonly DemoAgent[] {
 	const base = { path: "/code/shop", branch: "main", stale: false, head_commit: "1f0c9a2" };
 	const tracked = join(home, "tracked");
 	const program = join(home, ".local", "bin", "gortex");
+	const worktree = (name: string, branch: string, ready: boolean) => ({
+		effective_mode: "automatic",
+		state: "checkout_ready",
+		root_path: join(home, "code", name),
+		head_ref: `refs/heads/${branch}`,
+		...(ready ? { route: { graph_id: "shop", commit_generation_id: 1, dirty_generation_id: 1, ready } } : {}),
+	});
+	const checkouts = [
+		worktree("shop-cart", "cart", true),
+		worktree("shop-payments", "payments", true),
+		worktree("shop-search", "search", false),
+	];
+	writeFileSync(join(home, "families.json"), JSON.stringify({ families: [{ checkouts }] }));
 	writeFileSync(join(home, "status.json"), JSON.stringify(status));
 	writeFileSync(
 		program,
@@ -155,10 +168,13 @@ daemon)
 	if [ -f "${tracked}" ]; then sed "s#/code/shop#$(cat "${tracked}")#" "${home}/status.json"
 	else cat "${home}/status.json"; fi ;;
 repos)
-	if [ -f "${tracked}" ]; then printf '[${JSON.stringify(base)},{"path":"%s"}]' "$(cat "${tracked}")"
+	if [ "$2" = families ]; then cat "${home}/families.json"
+	elif [ -f "${tracked}" ]; then printf '[${JSON.stringify(base)},{"path":"%s"}]' "$(cat "${tracked}")"
 	else printf '[${JSON.stringify(base)}]'; fi ;;
 call) [ -f "${tracked}" ] || { echo "Error: the gortex daemon does not track $PWD" >&2; exit 1; } ;;
-files) [ "$(cat "${tracked}" 2>/dev/null)" = "$PWD" ] || { echo "Error: the gortex daemon does not track $PWD" >&2; exit 1; }; ls ;;
+files)
+	case "$PWD" in */shop-*) seq 415; exit ;; esac
+	[ "$(cat "${tracked}" 2>/dev/null)" = "$PWD" ] || { echo "Error: the gortex daemon does not track $PWD" >&2; exit 1; }; ls ;;
 track) printf '%s' "$2" > "${tracked}" ;;
 untrack) rm "${tracked}" ;;
 *) exit 2 ;;
