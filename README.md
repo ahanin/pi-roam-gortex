@@ -10,19 +10,29 @@ It is no part of Gortex and not made by its authors. It doesn't give agents Gort
 
 ## Install
 
+1. In Pi Roam, open **Plugins → Add plugin**.
+2. Paste this GitHub address to install the latest commit on the default branch:
+
+   ```text
+   git:github.com/ahanin/pi-roam-gortex
+   ```
+
+3. In a session, click **+** beside Chat and choose **Gortex**.
+
+<details>
+<summary>Other install options</summary>
+
+The default branch may include unreleased changes. To pin a release, use `git:github.com/ahanin/pi-roam-gortex@v0.3.0`. For npm, use
+`npm:pi-roam-gortex`; if that says `npm isn't available to this Pi`, the Node your Pi Roam runs on comes without npm: use a GitHub address.
+
+From a terminal, run either command:
+
 ```sh
+pi-roam plugin install git:github.com/ahanin/pi-roam-gortex
 pi-roam plugin install npm:pi-roam-gortex
 ```
 
-If that says `npm isn't available to this Pi`, the Node your Pi Roam runs on comes without npm. Install from GitHub instead:
-
-```sh
-pi-roam plugin install git:github.com/ahanin/pi-roam-gortex@v0.3.0
-```
-
-This stays on 0.3.0. Without `@v0.3.0` it follows the newest commit, released or not.
-
-Or use **Add plugin** on Pi Roam's Plugins page, with `npm:pi-roam-gortex` or the `git:` address.
+</details>
 
 It needs:
 

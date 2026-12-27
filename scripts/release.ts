@@ -76,11 +76,8 @@ if (dry) {
 if (!written) {
 	run("npm", "version", version, "--no-git-tag-version", "--ignore-scripts");
 	writeFileSync(`${ROOT}plugin.json`, read("plugin.json").replace(/("version": ")[^"]+/, `$1${version}`));
-	// The README's address of a fixed version, and what it says of it.
-	writeFileSync(
-		`${ROOT}README.md`,
-		read("README.md").replaceAll(`v${old}`, tag).replace(`stays on ${old}.`, `stays on ${version}.`),
-	);
+	// The README's address of a fixed version.
+	writeFileSync(`${ROOT}README.md`, read("README.md").replaceAll(`v${old}`, tag));
 	run("git", "commit", "--quiet", "--all", "--message", `Release ${version}`);
 }
 if (tagged === undefined) run("git", "tag", tag);
